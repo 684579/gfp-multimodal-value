@@ -1,0 +1,337 @@
+{
+  "analysis": {
+    "budget_condition_resolved_by_stage24": true,
+    "effects": [
+      "add_to_base",
+      "remove_from_full",
+      "shapley"
+    ],
+    "historical_summaries_reused": false,
+    "label_serialization_absolute_tolerance": 1e-12,
+    "limits": "Retrospective GFP evidence; seeds vary split/PCA/model pipeline; GPU retraining is not budget-only causation",
+    "new_fits_this_stage": 0,
+    "paired_by": "scenario,seed,record_id",
+    "primary_macro_min_n": 30,
+    "rmse_utility": "negative_rmse; positive RMSE also in reader-facing performance tables",
+    "seed_summary": "descriptive mean, sample SD, range and sign counts; no CI or p-value",
+    "sensitivity_macro_min_n": [
+      50,
+      100
+    ],
+    "stage23_original_capped_models": 2,
+    "strata": "background x exact mutation_count, eligibility by sample count only",
+    "undefined": "Keep undefined and reason; no dropping strata or seeds; RMSE independent of rho",
+    "versions": [
+      "budget18000",
+      "budget36000"
+    ]
+  },
+  "background_mode": "none",
+  "code_sha256": {
+    "budget_io.py": "66f2b36f3b9f715484adeea507d2f061f08a68c5a673eaa9b4a2adfc7e0d33e5",
+    "capped_run.py": "daf00bf7f34bdd1dd3000cb45e048159bc49e23a07d43f978b7465b09df9d4aa",
+    "diagnostic_analysis.py": "8fecab257c46839811be5b536c58fbb6b7c0789e6da141e8bdd5c7821b4ac3fd",
+    "diagnostic_trajectory.py": "d9330589ab5759298007ff7f6582767602e83b3e6f221a6468b3df2d0d2d9e61",
+    "expected_release_sources.json": "ae6bec1e5aef7d5752526fae25092f0b09b1bb5f5296fdb65eaed1f15746fd99",
+    "expected_sources.json": "c5277de1a566531c951e990b48dc15892f132b7371647f1bc515c9f41f36e425",
+    "experiment_common.py": "8b980dc9aa4217e85a2471b5c8c4e82f67e090263175483ec36fd0d436df2ca5",
+    "frozen_runner.py": "46743118802c742a43d86e5ad68de8ed8aeca9edebe081f32724d478b5a36ed7",
+    "main_metrics.py": "c748ac1430faf729992796e5010515779f072f38fb3d828c384a14f668c82b16",
+    "release_audit.py": "883b20ff47bcadaf0ba51ca7ed4083c0df7a4e6eb44d976042436d1283f92ab0",
+    "release_reporting.py": "43f146fefa78e7eb3bbe93bb137acfe293fe1440e4ac0ef831b72a8eff11b0dc",
+    "release_run.py": "b38d55ef8d8207c4bec0fdef76e8cecac45c332b9fd3fc0de3aed2de08461297",
+    "source_audit.py": "4a320f3ae5b4ac202e3bffc027021445d75886df5e48716b72145b745d0d7232",
+    "trajectory.py": "3e096e33d37ec5354c81b766d3e370919bd2f5b67a67250c9f4eb5ea530809d7"
+  },
+  "duplicate_policy": "purge",
+  "environment": {
+    "gpu_count": 1,
+    "packages": {
+      "catboost": "1.2.10",
+      "joblib": "1.5.3",
+      "numpy": "2.0.2",
+      "pandas": "2.3.3",
+      "scikit-learn": "1.6.1",
+      "scipy": "1.13.1",
+      "threadpoolctl": "3.6.0"
+    },
+    "python": "3.9.25",
+    "python_executable": "D:\\ancn\\CondaEnvs\\LPT_py39\\python.exe"
+  },
+  "groups": {
+    "B": [
+      "mutation_count",
+      "mutation_event_count",
+      "mutation_position_min",
+      "mutation_position_max",
+      "mutation_position_mean",
+      "mutation_position_std",
+      "mutation_position_normalized_min",
+      "mutation_position_normalized_max",
+      "mutation_position_normalized_mean",
+      "mutation_position_span",
+      "blosum62_sum",
+      "blosum62_mean",
+      "blosum62_min",
+      "blosum62_max",
+      "conservative_mutation_count",
+      "conservative_mutation_fraction",
+      "charge_changed_count",
+      "aromaticity_changed_count",
+      "introduces_proline_count",
+      "introduces_glycine_count",
+      "introduces_cysteine_count",
+      "removes_proline_count",
+      "removes_glycine_count",
+      "removes_cysteine_count",
+      "delta_hydrophobicity_sum",
+      "delta_hydrophobicity_mean",
+      "delta_hydrophobicity_min",
+      "delta_hydrophobicity_max",
+      "abs_delta_hydrophobicity_sum",
+      "abs_delta_hydrophobicity_mean",
+      "abs_delta_hydrophobicity_max",
+      "delta_mass_sum",
+      "delta_mass_mean",
+      "delta_mass_min",
+      "delta_mass_max",
+      "abs_delta_mass_sum",
+      "abs_delta_mass_mean",
+      "abs_delta_mass_max",
+      "delta_volume_sum",
+      "delta_volume_mean",
+      "delta_volume_min",
+      "delta_volume_max",
+      "abs_delta_volume_sum",
+      "abs_delta_volume_mean",
+      "abs_delta_volume_max",
+      "delta_polarity_sum",
+      "delta_polarity_mean",
+      "delta_polarity_min",
+      "delta_polarity_max",
+      "abs_delta_polarity_sum",
+      "abs_delta_polarity_mean",
+      "abs_delta_polarity_max",
+      "delta_charge_sum",
+      "delta_charge_mean",
+      "delta_charge_min",
+      "delta_charge_max",
+      "abs_delta_charge_sum",
+      "abs_delta_charge_mean",
+      "abs_delta_charge_max",
+      "mutation_pair_count_total",
+      "mutation_sequence_separation_min",
+      "mutation_sequence_separation_mean",
+      "mutation_sequence_separation_max",
+      "mutation_sequence_separation_std"
+    ],
+    "Q": [
+      "esm_masked_sum",
+      "esm_masked_mean",
+      "esm_masked_min",
+      "esm_masked_max",
+      "esm_masked_std",
+      "esm_masked_abs_sum",
+      "esm_masked_positive_count",
+      "esm_masked_negative_count"
+    ],
+    "S": [
+      "structure_site_available_count",
+      "structure_site_missing_count",
+      "structure_site_coverage_fraction",
+      "structure_any_missing_flag",
+      "chromophore_distance_min",
+      "chromophore_distance_mean",
+      "chromophore_distance_max",
+      "chromophore_ca_centroid_distance_min",
+      "chromophore_ca_centroid_distance_mean",
+      "rSASA_min",
+      "rSASA_mean",
+      "rSASA_max",
+      "sasa_mean",
+      "contact_number_6A_mean",
+      "contact_number_8A_mean",
+      "contact_number_8A_max",
+      "contact_number_10A_mean",
+      "mutation_sites_within_5A_chromophore",
+      "mutation_sites_within_10A_chromophore",
+      "core_mutation_count",
+      "surface_mutation_count",
+      "core_mutation_fraction",
+      "surface_mutation_fraction",
+      "helix_mutation_count",
+      "sheet_mutation_count",
+      "loop_mutation_count",
+      "helix_mutation_fraction",
+      "sheet_mutation_fraction",
+      "loop_mutation_fraction",
+      "mean_bfactor_mean",
+      "protein_center_distance_mean",
+      "surface_ca_depth_proxy_mean",
+      "mutation_pair_structure_mapped_count",
+      "mutation_pair_structure_coverage_fraction",
+      "mutation_pair_heavy_distance_min",
+      "mutation_pair_heavy_distance_mean",
+      "mutation_pair_heavy_distance_max",
+      "mutation_pair_heavy_distance_std",
+      "mutation_pairs_within_5A",
+      "mutation_pairs_within_8A",
+      "mutation_pairs_within_10A",
+      "mutation_pair_fraction_within_5A",
+      "mutation_pair_fraction_within_8A",
+      "mutation_pair_fraction_within_10A"
+    ],
+    "T": [
+      "single_site_ddg_available_count",
+      "single_site_ddg_missing_count",
+      "single_site_ddg_coverage_fraction",
+      "ddg_any_missing_flag",
+      "single_site_ddg_raw_sum",
+      "single_site_ddg_raw_mean",
+      "single_site_ddg_raw_min",
+      "single_site_ddg_raw_max",
+      "single_site_ddg_raw_std",
+      "single_site_ddg_abs_sum",
+      "single_site_ddg_abs_mean",
+      "single_site_ddg_abs_max",
+      "single_site_ddg_signed_log1p_sum",
+      "single_site_ddg_signed_log1p_mean",
+      "single_site_ddg_signed_log1p_min",
+      "single_site_ddg_signed_log1p_max",
+      "single_site_ddg_signed_log1p_std",
+      "single_site_ddg_positive_count",
+      "single_site_ddg_negative_count"
+    ]
+  },
+  "input_files": {
+    "feature_source": {
+      "bytes": 49993,
+      "relative_path": "scripts/stage6a_full_landscape_multimodal_modeling.py",
+      "sha256": "139dd93f9818ccc8e365201af86c3b51ea6189c425823fc923f3e3ad86b988a5"
+    },
+    "features": {
+      "bytes": 65184949,
+      "relative_path": "D:\\proproject\\scripts\\gfp_modality_experiments\\results\\stage19b_gfp_q_repair_python\\gfp_model_ready_corrected_q.csv.gz",
+      "sha256": "04d76cb2ab8123f872886fb4f1ab2ab75325f28d0e7505c81e26a6f14aa90c9b"
+    },
+    "random_splits": {
+      "bytes": 7847593,
+      "relative_path": "results/stage6a_full_landscape/stage6a_split_assignments.csv.gz",
+      "sha256": "0b04627781a96413eeae98240e6cda2620428e6aa04932daeb0e841bcd01215c"
+    },
+    "sequence": {
+      "bytes": 180664448,
+      "relative_path": "features/full_landscape_esm2/full_landscape_delta_sequence_embedding.npy",
+      "sha256": "f8c27e2b94b68cf2bde79688890bcac6d6960d8614f9a302b4af1096ae45f9f5"
+    },
+    "site": {
+      "bytes": 180664448,
+      "relative_path": "features/full_landscape_esm2/full_landscape_delta_site_mean_embedding.npy",
+      "sha256": "340be1828df78b4fc12c189b49bd105d1fb74ce34422a43fc2bb8e2e083a1c7e"
+    }
+  },
+  "matrix_plan_sha256": "e69f6f42147c80b08cdd7047ce872c8a926a5cdde9133146793268369c762cd2",
+  "original_training": {
+    "depth": 7,
+    "devices": "0",
+    "early_stopping_rounds": 150,
+    "eval_metric": "RMSE",
+    "iterations": 36000,
+    "learning_rate": 0.035,
+    "loss_function": "RMSE",
+    "task_type": "GPU",
+    "threads": 6
+  },
+  "prediction_threads": 6,
+  "preflight_validation_replay": [
+    [
+      "burden_train_le_3",
+      3407,
+      "sequence"
+    ],
+    [
+      "burden_train_le_5",
+      2024,
+      "sequence"
+    ],
+    [
+      "random_reference",
+      42,
+      "base"
+    ],
+    [
+      "random_reference",
+      42,
+      "full"
+    ]
+  ],
+  "scenarios": [
+    "random_reference",
+    "burden_train_le_3",
+    "burden_train_le_5",
+    "lopo_avGFP",
+    "lopo_amacGFP",
+    "lopo_cgreGFP",
+    "lopo_ppluGFP2"
+  ],
+  "seeds": [
+    42,
+    123,
+    2024,
+    3407,
+    8888
+  ],
+  "selection": {
+    "all_main_models": "original_Stage23_validation_selected_36000_checkpoints",
+    "decision": "retain_36000_main_with_local_72000_sensitivity",
+    "local_72000_models_substituted": false,
+    "main_budget": 36000,
+    "matrix_cells": 280,
+    "new_fits": 0,
+    "numeric_tolerance": 1e-12,
+    "test_scores_used_for_selection": false,
+    "tolerance": 0.001
+  },
+  "source_snapshot_sha256": "0318eda64ed600e0e364027a3ed84a8bcdc7cb5f35aa59c19b228fee1c4b13db",
+  "sources": {
+    "stage23": "D:\\proproject\\scripts\\gfp_modality_experiments\\results\\stage23_corrected_q_main_5seeds_36000_python",
+    "stage24": "D:\\proproject\\scripts\\gfp_modality_experiments\\results\\stage24_capped_budget_72000_python"
+  },
+  "stage23_protocol_sha256": "4ff7fd4d2476d0c9af84545392654c043292d101238d0125f7096ca094bec0f5",
+  "stage23_validation_gate_sha256": "1220c4fb2873d1a74cd51c86843273915cbf62f2e00b13b092b83ebe03c3894a",
+  "stage24_completion_sha256": "12c402e3c98829a3295c721b596f5c9452a8418ac6915b61a9c291aa16fbd8b3",
+  "stage24_protocol_sha256": "ee7055784cf20807261730435132d6197ffd56aab9e8f4c81e90b7e1f7470d0a",
+  "stage24_summary_sha256": "d39c2d65d741b89b633b38318ce49986fd2b53ef5688114cc81e802d6823301b",
+  "subsets": {
+    "base": [],
+    "full": [
+      "Q",
+      "S",
+      "T"
+    ],
+    "sequence": [
+      "Q"
+    ],
+    "sequence_stability": [
+      "Q",
+      "T"
+    ],
+    "sequence_structure": [
+      "Q",
+      "S"
+    ],
+    "stability": [
+      "T"
+    ],
+    "structure": [
+      "S"
+    ],
+    "structure_stability": [
+      "S",
+      "T"
+    ]
+  },
+  "target": "brightness_percentile",
+  "target_boundary": "Provided full-source-landscape percentiles; no prospective calibration claim.",
+  "version": "stage25.resolved_36000_main_test_release.1"
+}

@@ -1,0 +1,155 @@
+# -*- coding: utf-8 -*-
+"""WP3 v2：改进的部分微调（最后 4 层 + 标准化池化 + 回归头）。
+
+相对 v1 的预注册变更（仅基于验证集表现的事先设计，不看测试成绩）：
+  解冻层数 1→4；训练子集 10k→12k；epochs 2；pooled 特征用初始模型在训练子集上的
+  z-score 标准化；head lr 1e-4→1e-3；层 lr 1e-5→3e-5。
+验证集选 epoch（0/1/2），测试仅一次。上下文默认 random_reference（通过 CONTEXTS 调整）。
+"""
+from __future__ import annotations
+
+import io
+import os
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+import torch
+from torch import nn
+from torch.optim import AdamW
+from transformers import AutoModelForMaskedLM, AutoTokenizer
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+S25 = r'D:\proproject\scripts\gfp_modality_experiments\results\stage25_main_test_release_36000_python'
+CSV = r'D:\proproject\scripts\gfp_modality_experiments\results\stage19b_gfp_q_repair_python\gfp_model_ready_corrected_q.csv.gz'
+ASSET = r'D:\gfp_release_metadata\gfp_strong_sequence_resources_v2\assets\esm2_t33_650M_UR50D'
+CONTEXTS = tuple(x for x in os.environ.get('WP3_CONTEXTS', 'random_reference').split(',') if x)
+SEED = 42
+SUBSET = 12000
+EPOCHS = 2
+BATCH = 8
+MAXLEN = 250
+N_LAYERS = 4
+
+
+def matched_macro(meta, y, p):
+    vals = []
+    key = meta['protein_background'].astype(str) + '|' + meta['mutation_count'].astype(int).astype(str)
+    for _, idx in meta.groupby(key).groups.items():
+        if len(idx) < 30 or np.std(y[idx]) == 0 or np.std(p[idx]) == 0:
+            continue
+        vals.append(float(np.corrcoef(pd.Series(p[idx]).rank(), pd.Series(y[idx]).rank())[0, 1]))
+    return float(np.mean(vals)) if vals else float('nan'), len(vals)
+
+
+def main() -> int:
+    torch.manual_seed(SEED); np.random.seed(SEED)
+    stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    out_dir = os.path.join(ROOT, 'output_v2', stamp)
+    os.makedirs(out_dir, exist_ok=True)
+    device = torch.device('cuda')
+
+    print('loading model/tokenizer...', flush=True)
+    tok = AutoTokenizer.from_pretrained(ASSET, local_files_only=True, use_fast=False)
+    model = AutoModelForMaskedLM.from_pretrained(ASSET, local_files_only=True, use_safetensors=True,
+                                                 torch_dtype=torch.float32).to(device)
+    for p in model.parameters():
+        p.requires_grad_(False)
+    trainable = []
+    for layer in model.esm.encoder.layer[-N_LAYERS:]:
+        for p in layer.parameters():
+            p.requires_grad_(True)
+            trainable.append(p)
+    head = nn.Linear(1280, 1).to(device)
+
+    df = pd.read_csv(CSV, usecols=['record_id', 'protein_background', 'mutation_count',
+                                   'brightness_percentile', 'mutant_sequence'],
+                     na_values=[''], keep_default_na=False, low_memory=False).set_index('record_id')
+
+    def encode(seqs):
+        enc = tok(seqs, return_tensors='pt', padding=True, truncation=True, max_length=MAXLEN)
+        return {k: v.to(device) for k, v in enc.items()}
+
+    def pooled(enc):
+        h = model.esm(**enc).last_hidden_state
+        m = enc['attention_mask'].clone()
+        m[:, 0] = 0
+        m[torch.arange(m.size(0)), m.sum(1).long() - 1] = 0
+        return (h * m.unsqueeze(-1)).sum(1) / m.sum(1, keepdim=True)
+
+    for context in CONTEXTS:
+        split = pd.read_csv(os.path.join(S25, 'contexts', context, 'seed_42', 'split_assignments.csv.gz'),
+                            dtype={'record_id': str, 'protein_background': str, 'mutation_count': int, 'role': str},
+                            keep_default_na=False)
+        roles = {r: split.loc[split.role.eq(r)].reset_index(drop=True) for r in ('train', 'validation', 'test')}
+        if len(roles['train']) > SUBSET:
+            rng = np.random.default_rng(SEED)
+            sel = rng.choice(len(roles['train']), SUBSET, replace=False)
+            roles['train'] = roles['train'].iloc[np.sort(sel)].reset_index(drop=True)
+        seqs = {r: df.loc[roles[r].record_id.tolist(), 'mutant_sequence'].tolist() for r in roles}
+        y = {r: df.loc[roles[r].record_id.tolist(), 'brightness_percentile'].to_numpy(dtype=np.float32) for r in roles}
+
+        # 初始模型上的 pooled 统计（固定）
+        model.eval()
+        stats = []
+        with torch.no_grad():
+            for i in range(0, min(2000, len(seqs['train'])), 16):
+                stats.append(pooled(encode(seqs['train'][i:i + 16])).cpu().numpy())
+        pool_tr = np.concatenate(stats)
+        mu, sd = pool_tr.mean(0), pool_tr.std(0) + 1e-6
+        mu_t, sd_t = torch.tensor(mu, device=device), torch.tensor(sd, device=device)
+
+        params = [{'params': trainable, 'lr': 3e-5}, {'params': head.parameters(), 'lr': 1e-3}]
+        opt = AdamW(params, weight_decay=0.0)
+
+        def predict(list_seqs):
+            model.eval(); out = []
+            with torch.no_grad():
+                for i in range(0, len(list_seqs), 16):
+                    z = (pooled(encode(list_seqs[i:i + 16])) - mu_t) / sd_t
+                    out.append(head(z).squeeze(-1).cpu().numpy())
+            return np.concatenate(out)
+
+        best = None
+        for epoch in range(EPOCHS):
+            model.train()
+            idx = np.random.default_rng(SEED + epoch).permutation(len(seqs['train']))
+            total = 0.0; n = 0
+            for s in range(0, len(idx), BATCH):
+                b = idx[s:s + BATCH]
+                enc = encode([seqs['train'][j] for j in b])
+                z = (pooled(enc) - mu_t) / sd_t
+                yb = torch.tensor(y['train'][b], device=device)
+                loss = torch.mean((head(z).squeeze(-1) - yb) ** 2)
+                opt.zero_grad(); loss.backward()
+                torch.nn.utils.clip_grad_norm_(params[0]['params'] + list(head.parameters()), 1.0)
+                opt.step()
+                total += float(loss.detach()); n += 1
+                if n % 300 == 0:
+                    print('  ep%d step %d loss %.2f' % (epoch, n, total / n), flush=True)
+            pv = predict(seqs['validation'])
+            rmse = float(np.sqrt(np.mean((pv - y['validation']) ** 2)))
+            print('%s epoch %d val_rmse %.4f' % (context, epoch, rmse), flush=True)
+            if best is None or rmse < best[0]:
+                best = (rmse, epoch, {k: v.detach().clone() for k, v in head.state_dict().items()},
+                        [p.detach().clone() for p in trainable])
+        rmse, epoch, head_sd, trainable_sd = best
+        head.load_state_dict(head_sd)
+        with torch.no_grad():
+            for p, saved in zip(trainable, trainable_sd):
+                p.copy_(saved)
+        pt = predict(seqs['test'])
+        meta = roles['test'][['protein_background', 'mutation_count']]
+        rho, nstr = matched_macro(meta, y['test'].astype(np.float64), pt)
+        rmse_test = float(np.sqrt(np.mean((pt - y['test']) ** 2)))
+        pd.DataFrame([dict(context=context, best_epoch=epoch, val_rmse=rmse,
+                           matched_macro_spearman=rho, n_strata=nstr, test_rmse=rmse_test)]
+                     ).to_csv(os.path.join(out_dir, '%s__v2.csv' % context), index=False, encoding='utf-8-sig')
+        np.save(os.path.join(out_dir, '%s__v2.npy' % context), pt.astype(np.float64))
+        print('%s: rho=%.4f test_rmse=%.3f' % (context, rho, rmse_test), flush=True)
+    print('WP3_V2_OK', out_dir, flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

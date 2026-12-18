@@ -1,0 +1,164 @@
+# -*- coding: utf-8 -*-
+"""非荧光多突变 DMS：同款 17 列 S + {B,650M,B+650M,650M+S}，随机 3 seeds + k 外推（kmax>=3）。"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+import torch
+from transformers import AutoModel, AutoTokenizer
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+WP1 = r'D:\gfp_release_metadata\q1_upgrade_20261031\wp1'
+sys.path.insert(0, WP1)
+sys.path.insert(0, ROOT)
+from run_gfp_s17_samebuilder import chain_data, build_variant, S_COLUMNS  # noqa: E402
+from run_breadth_8systems import b_features, parse_mut, fit_ridge, metrics  # noqa: E402
+
+DMS_DIR = r'D:\gfp_release_metadata\nonfluo_external\raw\DMS_ProteinGym_substitutions'
+META = r'D:\proproject\paper2_budget\data\external_raw\DMS_substitutions.csv'
+ESM = os.environ.get('ESM_PATH', r'D:\proproject\esm650')
+AF_DIR = os.path.join(ROOT, 'data', 'af2')
+EMB_DIR = os.path.join(ROOT, 'data', 'emb650')
+CURL = 'C:\\Windows\\System32\\curl.exe'
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+SYSTEMS = ['GRB2_HUMAN_Faure_2021', 'RASK_HUMAN_Weng_2022_abundance',
+           'RASK_HUMAN_Weng_2022_binding-DARPin_K55', 'YAP1_HUMAN_Araya_2012',
+           'F7YBW8_MESOW_Ding_2023', 'HECD1_HUMAN_Tsuboyama_2023_3DKM',
+           'POLG_PESV_Tsuboyama_2023_2MXD']
+
+
+def curl_json(url):
+    r = subprocess.run([CURL, '-L', '-s', '--max-time', '60', '-A', UA, url], capture_output=True)
+    try:
+        return json.loads(r.stdout.decode())
+    except Exception:
+        return None
+
+
+def af_pdb(uniprot):
+    os.makedirs(AF_DIR, exist_ok=True)
+    path = os.path.join(AF_DIR, uniprot + '.pdb')
+    if os.path.exists(path) and os.path.getsize(path) > 5000 and b'ENDMDL' in open(path, 'rb').read()[-400:]:
+        return path
+    acc = uniprot
+    data = curl_json('https://alphafold.ebi.ac.uk/api/prediction/%s' % acc)
+    if data is None:
+        return None
+    if isinstance(data, dict) and 'error' in data:
+        d2 = curl_json('https://rest.uniprot.org/uniprotkb/%s.json' % uniprot)
+        if isinstance(d2, dict) and 'primaryAccession' in d2:
+            acc = d2['primaryAccession']
+        data = curl_json('https://alphafold.ebi.ac.uk/api/prediction/%s' % acc)
+        if data is None:
+            return None
+    if isinstance(data, dict) and 'error' in data:
+        return None
+    entry = data[0] if isinstance(data, list) and data else data
+    url = 'https://alphafold.ebi.ac.uk/files/AF-%s-F1-model_v%d.pdb' % (acc, entry['latestVersion'])
+    subprocess.run([CURL, '-L', '-s', '--retry', '5', '--retry-all-errors', '--max-time', '600',
+                    '-A', UA, '-o', path, url], capture_output=True)
+    return path if (os.path.exists(path) and os.path.getsize(path) > 5000 and b'ENDMDL' in open(path, 'rb').read()[-400:]) else None
+
+
+def main():
+    stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    out = os.path.join(ROOT, 'output_s_nonfluo', stamp); os.makedirs(out, exist_ok=True)
+    meta = pd.read_csv(META).set_index('DMS_id')
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    tok = AutoTokenizer.from_pretrained(ESM, local_files_only=True)
+    model = AutoModel.from_pretrained(ESM, local_files_only=True).to(dev).eval()
+    rows = []
+    for sysid in SYSTEMS:
+        uniprot = str(meta.loc[sysid, 'UniProt_ID'])
+        wt = str(meta.loc[sysid, 'target_seq'])
+        pdb = af_pdb(uniprot)
+        if pdb is None:
+            print(sysid, 'NO_AF2', flush=True); continue
+        try:
+            values, ca_full, wt_to_pdb, wtlen = chain_data(pdb, wt)
+        except Exception as e:
+            print(sysid, 'STRUCT_FAIL', str(e)[:100], flush=True); continue
+        path = os.path.join(DMS_DIR, sysid + '.csv')
+        df = pd.read_csv(path)[['mutant', 'mutated_sequence', 'DMS_score']].dropna()
+        df['muts'] = df.mutant.map(parse_mut)
+        df = df[df.muts.notna()].reset_index(drop=True)
+        df = df[df.mutated_sequence.str.len().eq(len(wt))].reset_index(drop=True)
+        df['k'] = df.muts.map(len)
+        cache = {}
+        s_rows = []
+        for m in df.muts:
+            positions = tuple(sorted(t[1] for t in m))
+            if positions not in cache:
+                cache[positions] = build_variant(values, ca_full, wt_to_pdb, list(positions))[0]
+            s_rows.append(cache[positions] if cache[positions] is not None else [np.nan] * 17)
+        S = np.array(s_rows, dtype=np.float64)
+        cp = os.path.join(EMB_DIR, sysid + '.npz')
+        if os.path.exists(cp):
+            z = np.load(cp, allow_pickle=True)
+            wt_emb, mut_emb = z['wt'], z['mut']
+        else:
+            seqs = [wt] + df.mutated_sequence.tolist()
+            out_e = []
+            with torch.no_grad():
+                for i in range(0, len(seqs), 8):
+                    chunk = seqs[i:i + 8]
+                    enc = tok(chunk, return_tensors='pt', padding=True, truncation=True, max_length=1024).to(dev)
+                    h = model(**enc).last_hidden_state
+                    mask = enc['attention_mask'].unsqueeze(-1).float()
+                    out_e.append(((h * mask).sum(1) / mask.sum(1)).cpu().numpy().astype(np.float32))
+            emb = np.vstack(out_e)
+            wt_emb, mut_emb = emb[0], emb[1:]
+            np.savez_compressed(cp, wt=wt_emb, mut=mut_emb)
+        q = mut_emb - wt_emb
+        b = np.array([b_features(m, len(wt)) for m in df.muts], dtype=np.float32)
+        y = pd.Series(df.DMS_score.to_numpy(float)).rank(pct=True).to_numpy() * 100
+        base = {'B': b, '650M': q, 'B+650M': np.hstack([b, q]), '650M+S': np.hstack([q, S])}
+        for split in ('random', 'k_extrap'):
+            for seed in [42, 123, 2024]:
+                rng = np.random.default_rng(seed)
+                if split == 'random':
+                    idx = rng.permutation(len(df))
+                    n_tr, n_va = int(0.7 * len(df)), int(0.15 * len(df))
+                    tr, va, te = idx[:n_tr], idx[n_tr:n_tr + n_va], idx[n_tr + n_va:]
+                else:
+                    if int(df.k.max()) < 3:
+                        break
+                    tr_all = np.where(df.k <= 2)[0]
+                    rng.shuffle(tr_all)
+                    n_va = int(0.15 * len(tr_all))
+                    va, tr = tr_all[:n_va], tr_all[n_va:]
+                    te = np.where(df.k >= 3)[0]
+                for cfg, x in base.items():
+                    xc = x.copy()
+                    if np.isnan(xc).any():
+                        med = np.nanmedian(xc[tr], axis=0)
+                        mask = ~np.isfinite(xc)
+                        if mask.any():
+                            xc[mask] = np.take(med, np.where(mask)[1])
+                    p = fit_ridge(xc[tr], y[tr], xc[va], y[va], xc[te])
+                    m = metrics(y[te], p)
+                    m.update(system=sysid, split=split, seed=seed, config=cfg)
+                    rows.append(m)
+        print(sysid, 'done n=%d kmax=%d' % (len(df), int(df.k.max())), flush=True)
+    res = pd.DataFrame(rows)
+    res.to_csv(os.path.join(out, 's_nonfluo_metrics.csv'), index=False, encoding='utf-8-sig')
+    for sysid, g in res.groupby('system'):
+        for split, gg in g.groupby('split'):
+            d = {r.config: r for _, r in gg.groupby('config')}
+            if '650M' not in d or '650M+S' not in d:
+                continue
+            print('%s %s: 650M %.3f | 650M+S %.3f | dS %+.4f' % (
+                sysid, split, d['650M'].rho.mean(), d['650M+S'].rho.mean(),
+                d['650M+S'].rho.mean() - d['650M'].rho.mean()), flush=True)
+    print('S_NONFLUO_OK', out, flush=True)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
